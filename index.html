@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Focus Click Challenge</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f4f4f4;
+    color: #333;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  header {
+    width: 100%;
+    padding: 10px 20px;
+    background: #2c3e50;
+    color: #ecf0f1;
+    box-sizing: border-box;
+  }
+
+  header h1 {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  main {
+    max-width: 900px;
+    width: 100%;
+    padding: 20px;
+    box-sizing: border-box;
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .game-panel, .score-panel {
+    background: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    padding: 15px;
+    box-sizing: border-box;
+  }
+
+  .game-panel {
+    flex: 1 1 380px;
+  }
+
+  .score-panel {
+    flex: 0 0 260px;
+  }
+
+  .controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .controls button {
+    padding: 8px 16px;
+    border: none;
+    background: #27ae60;
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+
+  .controls button:hover {
+    background: #1e8449;
+  }
+
+  .info {
+    font-size: 14px;
+  }
+
+  #gameArea {
+    position: relative;
+    width: 100%;
+    max-width: 500px;
+    height: 300px;
+    border: 1px solid #ccc;
+    background: #ecf0f1;
+    margin: 10px auto 0;
+    overflow: hidden;
+  }
+
+  #target {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: #e74c3c;
+    border-radius: 4px;
+    cursor: pointer;
+    display: none;
+  }
+
+  #currentScore, #timeLeft {
+    font-weight: bold;
+  }
+
+  .score-panel h2 {
+    margin-top: 0;
+    font-size: 18px;
+  }
+
+  #leaderboardList {
+    list-style: none;
+    padding-left: 0;
+    margin: 10px 0 0 0;
+    font-size: 14px;
+  }
+
+  #leaderboardList li {
+    padding: 4px 0;
+    border-bottom: 1px solid #eee;
+  }
+
+  #playerNameInput {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px;
+    margin-top: 4px;
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+
+  footer {
+    width: 100%;
+    text-align: center;
+    font-size: 12px;
+    color: #777;
+    padding: 10px 0 15px 0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Focus Click Challenge</h1>
+</header>
+
+<main>
+  <section class="game-panel">
+    <div class="controls">
+      <div class="info">
+        Time: <span id="timeLeft">30</span>s &nbsp; | &nbsp;
+        Score: <span id="currentScore">0</span>
+      </div>
+      <button id="startBtn">Start Game</button>
+    </div>
+    <small>Click the red box as many times as you can in 30 seconds.</small>
+    <div id="gameArea">
+      <div id="target"></div>
+    </div>
+  </section>
+
+  <aside class="score-panel">
+    <h2>Top 10 High Scores</h2>
+    <label for="playerNameInput">Your Name:</label>
+    <input type="text" id="playerNameInput" placeholder="Anonymous" />
+    <ol id="leaderboardList"></ol>
+  </aside>
+</main>
+
+<footer>
+  Simple browser-based game &mdash; no installation required.
+</footer>
+
+<script>
+  // Game elements
+  const gameArea = document.getElementById('gameArea');
+  const target = document.getElementById('target');
+  const startBtn = document.getElementById('startBtn');
+  const currentScoreEl = document.getElementById('currentScore');
+  const timeLeftEl = document.getElementById('timeLeft');
+  const playerNameInput = document.getElementById('playerNameInput');
+  const leaderboardList = document.getElementById('leaderboardList');
+
+  // Game settings
+  const gameDuration = 30; // seconds
+  const moveInterval = 700; // ms (how often target moves)
+
+  let score = 0;
+  let timeLeft = gameDuration;
+  let gameTimer = null;
+  let moveTimer = null;
+  let gameRunning = false;
+
+  // Leaderboard (stored in localStorage)
+  const LEADERBOARD_KEY = 'officeClickGameLeaderboard';
+  const MAX_ENTRIES = 10;
+
+  function loadLeaderboard() {
+    const data = localStorage.getItem(LEADERBOARD_KEY);
+    return data ? JSON.parse(data) : [];
+  }
+
+  function saveLeaderboard(list) {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(list));
+  }
+
+  function updateLeaderboardDisplay() {
+    const leaderboard = loadLeaderboard();
+    leaderboardList.innerHTML = '';
+    if (leaderboard.length === 0) {
+      const li = document.createElement('li');
+      li.textContent = 'No scores yet.';
+      leaderboardList.appendChild(li);
+      return;
+    }
+
+    leaderboard.forEach((entry, index) => {
+      const li = document.createElement('li');
+      li.textContent = `${index + 1}. ${entry.name} — ${entry.score}`;
+      leaderboardList.appendChild(li);
+    });
+  }
+
+  function addScoreToLeaderboard(name, score) {
+    let leaderboard = loadLeaderboard();
+    leaderboard.push({ name, score });
+    leaderboard.sort((a, b) => b.score - a.score);
+    if (leaderboard.length > MAX_ENTRIES) {
+      leaderboard = leaderboard.slice(0, MAX_ENTRIES);
+    }
+    saveLeaderboard(leaderboard);
+    updateLeaderboardDisplay();
+  }
+
+  function resetGameState() {
+    score = 0;
+    timeLeft = gameDuration;
+    currentScoreEl.textContent = score;
+    timeLeftEl.textContent = timeLeft;
+  }
+
+  function randomizeTargetPosition() {
+    const areaRect = gameArea.getBoundingClientRect();
+    const size = target.offsetWidth;
+    const maxX = areaRect.width - size;
+    const maxY = areaRect.height - size;
+
+    const x = Math.floor(Math.random() * maxX);
+    const y = Math.floor(Math.random() * maxY);
+
+    target.style.left = x + 'px';
+    target.style.top = y + 'px';
+  }
+
+  function startGame() {
+    if (gameRunning) return;
+    gameRunning = true;
+    resetGameState();
+    target.style.display = 'block';
+    randomizeTargetPosition();
+    startBtn.textContent = 'Game Running...';
+    startBtn.disabled = true;
+
+    // Timers
+    gameTimer = setInterval(() => {
+      timeLeft--;
+      timeLeftEl.textContent = timeLeft;
+      if (timeLeft <= 0) {
+        endGame();
+      }
+    }, 1000);
+
+    moveTimer = setInterval(() => {
+      randomizeTargetPosition();
+    }, moveInterval);
+  }
+
+  function endGame() {
+    gameRunning = false;
+    clearInterval(gameTimer);
+    clearInterval(moveTimer);
+    target.style.display = 'none';
+    startBtn.textContent = 'Start Game';
+    startBtn.disabled = false;
+
+    const name = (playerNameInput.value || 'Anonymous').trim();
+    addScoreToLeaderboard(name, score);
+    alert(`Time's up! Your score: ${score}`);
+  }
+
+  // Target click handler
+  target.addEventListener('click', () => {
+    if (!gameRunning) return;
+    score++;
+    currentScoreEl.textContent = score;
+    randomizeTargetPosition();
+  });
+
+  // Start button
+  startBtn.addEventListener('click', startGame);
+
+  // Init
+  updateLeaderboardDisplay();
+</script>
+
+</body>
+</html>
